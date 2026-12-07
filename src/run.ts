@@ -1,5 +1,5 @@
 // import { readFileSync } from 'node:fs';
-import { http2Request } from './http2.ts';
+import { sendRequest, type Headers } from './http.ts';
 
 /** Shape of the userpassauth response. There is no token field: the signed payload itself is the credential. */
 interface AuthenticationData {
@@ -65,10 +65,10 @@ type GamesData = Game[];
 
 /** Per-game client identity, from the mitmproxy captures. Auth and getgames are otherwise identical across games. */
 const GAMES = {
-  dune: { client: 'worm', clientVersion: '4.2.0.1854', gamesUrlEnv: 'DW_DUNE_GAME_URL' },
-  ark: { client: 'zoo', clientVersion: '1.3.3.956', gamesUrlEnv: 'DW_ARK_GAME_URL' },
-  // No capture yet: set DW_ROOT_CLIENT_VERSION to the x-client-version the Root client sends.
-  root: { client: 'tuber', clientVersion: process.env.DW_ROOT_CLIENT_VERSION ?? '', gamesUrlEnv: 'DW_ROOT_GAME_URL' },
+  dune: { client: 'worm', clientVersion: '4.2.0.1854', unityVersion: '6000.3.17f1', httpVersion: '2', gamesUrlEnv: 'DW_DUNE_GAME_URL' },
+  ark: { client: 'zoo', clientVersion: '1.3.3.956', unityVersion: '6000.3.17f1', httpVersion: '2', gamesUrlEnv: 'DW_ARK_GAME_URL' },
+  // Root ships an older Unity whose libcurl speaks HTTP/1.1, so Host goes first and names are Title-Case.
+  root: { client: 'tuber', clientVersion: '2.1.5.2761', unityVersion: '2022.3.62f2', httpVersion: '1.1', gamesUrlEnv: 'DW_ROOT_GAME_URL' },
 } as const;
 type GameKey = keyof typeof GAMES;
 
@@ -93,7 +93,6 @@ const missing = Object.entries({
   DW_USERNAME: username,
   DW_PASSWORD: password,
   DW_DEVICEID: deviceId,
-  ...(gameKey === 'root' ? { DW_ROOT_CLIENT_VERSION: game.clientVersion } : {}),
 })
   .filter(([, v]) => !v)
   .map(([k]) => k);
@@ -104,17 +103,18 @@ if (missing.length) {
 /** Replaces the last 6 characters with asterisks, for logging IDs. */
 const mask = (value: string): string => value.slice(0, -6) + '*'.repeat(Math.min(6, value.length));
 
-const UNITY_VERSION = '6000.3.17f1';
-const USER_AGENT = `UnityPlayer/${UNITY_VERSION} (UnityWebRequest/1.0, libcurl/8.10.1-DEV)`;
 
-/** Order matters (it matches the captures), so these are tuples, not an object. */
-const clientHeaders: ReadonlyArray<readonly [string, string]> = [
-  ['user-agent', USER_AGENT],
-  ['accept', '*/*'],
-  ['accept-encoding', 'deflate, gzip'],
-  ['x-client-platform', 'OSXPlayer'],
-  ['x-client-version', game.clientVersion],
-  ['x-client', game.client],
+/**
+ * Order matters (it matches the captures), so these are tuples, not an object.
+ * Names are cased as the HTTP/1.1 (Root) capture sends them; HTTP/2 lowercases them.
+ */
+const clientHeaders: Headers = [
+  ['User-Agent', `UnityPlayer/${game.unityVersion} (UnityWebRequest/1.0, libcurl/8.10.1-DEV)`],
+  ['Accept', '*/*'],
+  ['Accept-Encoding', 'deflate, gzip'],
+  ['X-Client-Platform', 'OSXPlayer'],
+  ['X-Client-Version', game.clientVersion],
+  ['X-Client', game.client],
 ];
 
 interface AuthResult {
@@ -136,11 +136,11 @@ async function authenticate(): Promise<AuthResult> {
 
   console.log(`Authenticating as ${username} (deviceID ${mask(deviceId)})`);
 
-  const response = await http2Request(authUrl, 'POST', [
+  const response = await sendRequest(game.httpVersion, authUrl, 'POST', [
     ...clientHeaders,
-    ['content-type', 'application/x-www-form-urlencoded'],
-    ['x-unity-version', UNITY_VERSION],
-    ['content-length', String(Buffer.byteLength(body))],
+    ['Content-Type', 'application/x-www-form-urlencoded'],
+    ['X-Unity-Version', game.unityVersion],
+    ['Content-Length', String(Buffer.byteLength(body))],
   ], body);
 
   if (response.status !== 200) {
@@ -151,10 +151,10 @@ async function authenticate(): Promise<AuthResult> {
 
 // Matches the getgames capture: client headers, then the auth response as the token, then x-unity-version.
 async function getGames(authToken: string): Promise<GamesData> {
-  const response = await http2Request(gamesUrl, 'GET', [
+  const response = await sendRequest(game.httpVersion, gamesUrl, 'GET', [
     ...clientHeaders,
     ['dwd_platform_token', authToken],
-    ['x-unity-version', UNITY_VERSION],
+    ['X-Unity-Version', game.unityVersion],
   ]);
 
   if (response.status !== 200) {
