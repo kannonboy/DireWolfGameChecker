@@ -13,7 +13,7 @@ env:
     GREETING: Hello
 scripts:
   run:
-    $cmd: npm run run.ts
+    $cmd: npm run dev
   mitm:
     verify: 
       $cmd: |
