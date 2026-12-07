@@ -32,11 +32,10 @@ You can also set `DW_GAME` in `.env` instead of passing the game name. Requires 
 `DW_DEVICEID` is the `deviceID` sent at login. To make one, run:
 
 ```sh
-npm run device-id            # random Android ID → v5 UUID
-npm run device-id -- <id>    # re-derive from an existing 16-hex-char Android ID
+npm run device-id
 ```
 
-This creates a realistic Android ID (16 lowercase hex characters, as on Android 8+) and derives a v5 UUID from it, using the URL namespace. Add `--upper` for an uppercase UUID. Keep the Android ID if you want to regenerate the same value later.
+This prints a random v5 UUID (add `--upper` for uppercase). Generate it once and keep it in `.env`: a new ID looks like a new device to the server.
 
 You can also copy your real client's `deviceID` from a mitmproxy capture (`hooked.yaml` has `record` and `playback` scripts for each game).
 
