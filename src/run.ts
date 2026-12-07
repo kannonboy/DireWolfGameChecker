@@ -83,6 +83,9 @@ if (missing.length) {
   throw new Error(`Missing required environment variables: ${missing.join(', ')}`);
 }
 
+/** Replaces the last 6 characters with asterisks, for logging IDs. */
+const mask = (value: string): string => value.slice(0, -6) + '*'.repeat(Math.min(6, value.length));
+
 const UNITY_VERSION = '6000.3.17f1';
 const USER_AGENT = `UnityPlayer/${UNITY_VERSION} (UnityWebRequest/1.0, libcurl/8.10.1-DEV)`;
 
@@ -113,7 +116,7 @@ async function authenticate(): Promise<AuthResult> {
     .map(([k, v]) => `${k}=${encodeURIComponent(v)}`)
     .join('&');
 
-  console.log(`Authenticating as ${username} (deviceID ${deviceId})`);
+  console.log(`Authenticating as ${username} (deviceID ${mask(deviceId)})`);
 
   const response = await http2Request(authUrl, 'POST', [
     ...clientHeaders,
@@ -144,7 +147,7 @@ async function getGames(authToken: string): Promise<GamesData> {
 
 async function main(): Promise<void> {
   const auth = await authenticate();
-  console.log(`Authenticated: accountID ${auth.data.accountID}, screen name ${auth.data.attributes?.client?.ScreenName}`);
+  console.log(`Authenticated: accountID ${mask(auth.data.accountID)}, screen name ${auth.data.attributes?.client?.ScreenName}`);
 
   // Send the raw body rather than JSON.stringify(parsed): the signature covers those exact bytes.
   const games = await getGames(auth.raw);
