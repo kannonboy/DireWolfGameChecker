@@ -23,7 +23,8 @@ interface AuthenticationData {
 interface GamePlayer {
   accountID: string;
   username: string;
-  metadata: { AILevel: string; PlayerColor: string; [key: string]: string };
+  /** Differs per game, e.g. Dune has PlayerColor, Ark Nova has Color, Avatar, steamID. */
+  metadata: Record<string, string>;
 }
 
 /** One entry of the getgames response (an array). Option values are all strings, e.g. "True", "20". */
@@ -62,21 +63,38 @@ type GamesData = Game[];
 //
 // const direBytesUrlHost = new URL(direBytesUrl).host;
 
-// DW_AUTH_URL
-// DW_ARK_GAME_URL
-// DW_DUNE_GAME_URL
-// DW_ROOT_GAME_URL
+/** Per-game client identity, from the mitmproxy captures. Auth and getgames are otherwise identical across games. */
+const GAMES = {
+  dune: { client: 'worm', clientVersion: '4.2.0.1854', gamesUrlEnv: 'DW_DUNE_GAME_URL' },
+  ark: { client: 'zoo', clientVersion: '1.3.3.956', gamesUrlEnv: 'DW_ARK_GAME_URL' },
+  // No capture yet: set DW_ROOT_CLIENT_VERSION to the x-client-version the Root client sends.
+  root: { client: 'tuber', clientVersion: process.env.DW_ROOT_CLIENT_VERSION ?? '', gamesUrlEnv: 'DW_ROOT_GAME_URL' },
+} as const;
+type GameKey = keyof typeof GAMES;
+
+// Usage: npm run dev -- <dune|ark|root>   (or set DW_GAME). Defaults to dune.
+const gameKey = (process.argv[2] ?? process.env.DW_GAME ?? 'dune').toLowerCase();
+if (!(gameKey in GAMES)) {
+  throw new Error(`Unknown game "${gameKey}". Expected one of: ${Object.keys(GAMES).join(', ')}`);
+}
+const game = GAMES[gameKey as GameKey];
+
 const authUrl = process.env.DW_AUTH_URL ?? '';
-// const arkGameUrl = process.env.DW_ARK_GAME_URL ?? '';
-const duneGameUrl = process.env.DW_DUNE_GAME_URL ?? '';
-// const rootGameUrl = process.env.DW_ROOT_GAME_URL ?? '';
+const gamesUrl = process.env[game.gamesUrlEnv] ?? '';
 
 const username = process.env.DW_USERNAME ?? '';
 const password = process.env.DW_PASSWORD ?? '';
 const deviceId = process.env.DW_DEVICEID ?? '';
 const format = process.env.DW_FORMAT ?? 'json';
 
-const missing = Object.entries({ DW_AUTH_URL: authUrl, DW_DUNE_GAME_URL: duneGameUrl, DW_USERNAME: username, DW_PASSWORD: password, DW_DEVICEID: deviceId })
+const missing = Object.entries({
+  DW_AUTH_URL: authUrl,
+  [game.gamesUrlEnv]: gamesUrl,
+  DW_USERNAME: username,
+  DW_PASSWORD: password,
+  DW_DEVICEID: deviceId,
+  ...(gameKey === 'root' ? { DW_ROOT_CLIENT_VERSION: game.clientVersion } : {}),
+})
   .filter(([, v]) => !v)
   .map(([k]) => k);
 if (missing.length) {
@@ -89,15 +107,15 @@ const mask = (value: string): string => value.slice(0, -6) + '*'.repeat(Math.min
 const UNITY_VERSION = '6000.3.17f1';
 const USER_AGENT = `UnityPlayer/${UNITY_VERSION} (UnityWebRequest/1.0, libcurl/8.10.1-DEV)`;
 
-/** Matches the dune/worm client capture: order matters, so these are tuples, not an object. */
-const clientHeaders = [
+/** Order matters (it matches the captures), so these are tuples, not an object. */
+const clientHeaders: ReadonlyArray<readonly [string, string]> = [
   ['user-agent', USER_AGENT],
   ['accept', '*/*'],
   ['accept-encoding', 'deflate, gzip'],
   ['x-client-platform', 'OSXPlayer'],
-  ['x-client-version', '4.2.0.1854'],
-  ['x-client', 'worm'],
-] as const;
+  ['x-client-version', game.clientVersion],
+  ['x-client', game.client],
+];
 
 interface AuthResult {
   data: AuthenticationData;
@@ -133,7 +151,7 @@ async function authenticate(): Promise<AuthResult> {
 
 // Matches the getgames capture: client headers, then the auth response as the token, then x-unity-version.
 async function getGames(authToken: string): Promise<GamesData> {
-  const response = await http2Request(duneGameUrl, 'GET', [
+  const response = await http2Request(gamesUrl, 'GET', [
     ...clientHeaders,
     ['dwd_platform_token', authToken],
     ['x-unity-version', UNITY_VERSION],
@@ -151,7 +169,7 @@ async function main(): Promise<void> {
 
   // Send the raw body rather than JSON.stringify(parsed): the signature covers those exact bytes.
   const games = await getGames(auth.raw);
-  console.log(`${games.length} game(s)`);
+  console.log(`${gameKey}: ${games.length} game(s)`);
   for (const g of games) {
     const active = g.names.find((p) => p.accountID === g.activePlayer)?.username ?? g.activePlayer;
     const myTurn = g.activePlayer === auth.data.accountID ? ' <- your turn' : '';
