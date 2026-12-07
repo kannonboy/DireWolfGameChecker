@@ -1,0 +1,38 @@
+#
+# Hooked configuration file
+# See https://github.com/mountain-pass/hooked for more information.
+#
+# To install the cli: npm i -g @mountainpass/hooked-cli
+# To enable yaml validation: https://github.com/mountain-pass/hooked/blob/main/_CONFIG.md#recommended---enable-yaml-schema
+#
+
+imports:
+  - ./imports/*.{yaml,yml}?
+env:
+  default:
+    GREETING: Hello
+scripts:
+  run:
+    $cmd: npm run run.ts
+  mitm:
+    verify: 
+      $cmd: |
+        security find-certificate -c mitmproxy /Library/Keychains/System.keychain >/dev/null && echo "installed" || echo "NOT installed"
+        security verify-cert -c ~/.mitmproxy/mitmproxy-ca-cert.pem
+    install:
+      $cmd: sudo security add-trusted-cert -d -p ssl -p basic -k /Library/Keychains/System.keychain ~/.mitmproxy/mitmproxy-ca-cert.pem
+  dune:
+    record:
+      $cmd: mitmweb --mode local:"Dune Imperium" --set hardump=./dune.har
+    playback:
+      $cmd: mitmweb -r dune.har
+  arknova:
+    record:
+      $cmd: mitmweb --mode local:"Ark Nova" --set hardump=./ark.har
+    playback:
+      $cmd: mitmweb -r ark.har
+  root:
+    record:
+      $cmd: mitmweb --mode local:"Root" --set hardump=./root.har
+    playback:
+      $cmd: mitmweb -r root.har

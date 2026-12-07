@@ -1,0 +1,27 @@
+{
+  "name": "direwolfgamechecker",
+  "version": "1.0.0",
+  "description": "DireWolfGameChecker",
+  "main": "run.ts",
+  "scripts": {
+    "dev": "tsx src/run.ts"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nickgrealy/DireWolfGameChecker.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/nickgrealy/DireWolfGameChecker/issues"
+  },
+  "homepage": "https://github.com/nickgrealy/DireWolfGameChecker#readme",
+  "dependencies": {
+    "tsx": "4.23.15",
+    "typescript": "7.0.2"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11"
+  }
+}
