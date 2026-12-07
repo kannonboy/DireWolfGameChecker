@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+// import { readFileSync } from 'node:fs';
 import { http2Request } from './http2.ts';
 
 /** Shape of the userpassauth response. There is no token field: the signed payload itself is the credential. */
@@ -20,27 +20,47 @@ interface AuthenticationData {
   signature: string;
 }
 
-interface GamesData {
-  [key: string]: unknown;
+interface GamePlayer {
+  accountID: string;
+  username: string;
+  metadata: { AILevel: string; PlayerColor: string; [key: string]: string };
 }
 
-const home = process.env.HOME;
-if (!home) {
-  throw new Error('Missing required environment variable: HOME');
+/** One entry of the getgames response (an array). Option values are all strings, e.g. "True", "20". */
+interface Game {
+  gameID: string;
+  options: Record<string, string>;
+  names: GamePlayer[];
+  activePlayer: string;
+  selectionPlayers: string[];
+  turnNumber: number;
+  createdAt: number;
+  lastMove: number;
+  lastPlayed: number;
+  gameName: string;
+  matchType: string;
 }
 
-const gameCfg = readFileSync(
-  `${home}/Library/Application Support/Steam/steamapps/common/Dune Imperium/DuneImperium.app/Contents/game.cfg`,
-  'utf-8',
-);
+type GamesData = Game[];
 
-const direBytesMatch = gameCfg.match(/DireBytesURL=(.*)/);
-const direBytesUrl = direBytesMatch?.[1];
-if (!direBytesUrl) {
-  throw new Error('Could not find DireBytesURL in game.cfg');
-}
-
-const direBytesUrlHost = new URL(direBytesUrl).host;
+// Disabled for now: reads DireBytesURL from the macOS Steam install, not used yet.
+// const home = process.env.HOME;
+// if (!home) {
+//   throw new Error('Missing required environment variable: HOME');
+// }
+//
+// const gameCfg = readFileSync(
+//   `${home}/Library/Application Support/Steam/steamapps/common/Dune Imperium/DuneImperium.app/Contents/game.cfg`,
+//   'utf-8',
+// );
+//
+// const direBytesMatch = gameCfg.match(/DireBytesURL=(.*)/);
+// const direBytesUrl = direBytesMatch?.[1];
+// if (!direBytesUrl) {
+//   throw new Error('Could not find DireBytesURL in game.cfg');
+// }
+//
+// const direBytesUrlHost = new URL(direBytesUrl).host;
 
 // DW_AUTH_URL
 // DW_ARK_GAME_URL
@@ -76,7 +96,13 @@ const clientHeaders = [
   ['x-client', 'worm'],
 ] as const;
 
-async function authenticate(): Promise<AuthenticationData> {
+interface AuthResult {
+  data: AuthenticationData;
+  /** The exact response body. getgames sends it back verbatim as dwd_platform_token. */
+  raw: string;
+}
+
+async function authenticate(): Promise<AuthResult> {
   // Param order as captured: username, password, format, deviceID.
   const body = [
     ['username', username],
@@ -99,11 +125,10 @@ async function authenticate(): Promise<AuthenticationData> {
   if (response.status !== 200) {
     throw new Error(`Auth failed: HTTP ${response.status} ${response.body}`);
   }
-  return JSON.parse(response.body) as AuthenticationData;
+  return { data: JSON.parse(response.body) as AuthenticationData, raw: response.body };
 }
 
-// TODO: verify against a capture of the getgames call (header name/value for the auth token,
-// and whether x-unity-version comes last like in the auth call).
+// Matches the getgames capture: client headers, then the auth response as the token, then x-unity-version.
 async function getGames(authToken: string): Promise<GamesData> {
   const response = await http2Request(duneGameUrl, 'GET', [
     ...clientHeaders,
@@ -118,11 +143,17 @@ async function getGames(authToken: string): Promise<GamesData> {
 }
 
 async function main(): Promise<void> {
-  const authData = await authenticate();
-  console.log(`Authenticated: accountID ${authData.accountID}, screen name ${authData.attributes?.client?.ScreenName}`);
+  const auth = await authenticate();
+  console.log(`Authenticated: accountID ${auth.data.accountID}, screen name ${auth.data.attributes?.client?.ScreenName}`);
 
-  const gamesData = await getGames(JSON.stringify(authData));
-  console.log('Games Data:', gamesData);
+  // Send the raw body rather than JSON.stringify(parsed): the signature covers those exact bytes.
+  const games = await getGames(auth.raw);
+  console.log(`${games.length} game(s)`);
+  for (const g of games) {
+    const active = g.names.find((p) => p.accountID === g.activePlayer)?.username ?? g.activePlayer;
+    const myTurn = g.activePlayer === auth.data.accountID ? ' <- your turn' : '';
+    console.log(`- ${g.gameName} (turn ${g.turnNumber}, waiting on ${active})${myTurn}`);
+  }
 }
 
 main().catch((error: unknown) => {
