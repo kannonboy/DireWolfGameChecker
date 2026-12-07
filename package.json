@@ -4,7 +4,8 @@
   "description": "DireWolfGameChecker",
   "main": "run.ts",
   "scripts": {
-    "dev": "tsx --env-file=.env src/run.ts"
+    "dev": "tsx --env-file=.env src/run.ts",
+    "device-id": "tsx src/device-id.ts"
   },
   "repository": {
     "type": "git",
