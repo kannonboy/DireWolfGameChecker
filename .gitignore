@@ -1,3 +1,4 @@
 *.har
+#!hars/*.har
 .env
 node_modules/

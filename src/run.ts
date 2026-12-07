@@ -28,6 +28,15 @@ if (!direBytesUrl) {
 
 const direBytesUrlHost = new URL(direBytesUrl).host;
 
+// DW_AUTH_URL
+// DW_ARK_GAME_URL
+// DW_DUNE_GAME_URL
+// DW_ROOT_GAME_URL
+const authUrl = process.env.DW_AUTH_URL ?? '';
+// const arkGameUrl = process.env.DW_ARK_GAME_URL ?? '';
+const duneGameUrl = process.env.DW_DUNE_GAME_URL ?? '';
+// const rootGameUrl = process.env.DW_ROOT_GAME_URL ?? '';
+
 const username = process.env.DW_USERNAME ?? '';
 const password = process.env.DW_PASSWORD ?? '';
 const deviceId = process.env.DW_DEVICEID ?? '';
@@ -48,7 +57,7 @@ const commonHeaders = {
 };
 
 async function authenticate(): Promise<AuthenticationData> {
-  const response = await fetch(`https://${direBytesUrlHost}/prod/account/v2/userpassauth`, {
+  const response = await fetch(authUrl, {
     method: 'POST',
     headers: {
       ...commonHeaders,
@@ -69,7 +78,7 @@ async function getGames(authToken: string): Promise<GamesData> {
   };
   console.log('headers', headers)
   // return null as unknown as GamesData; // Placeholder return value, replace with actual fetch call when ready
-  const response = await fetch(`https://${direBytesUrlHost}/ProdWorm/game/v1/getgames?client=worm`, {
+  const response = await fetch(duneGameUrl, {
     method: 'GET',
     headers,
   });
